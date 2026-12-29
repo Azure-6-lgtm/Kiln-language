@@ -124,6 +124,8 @@ impl Parser {
 
             TokenKind::While => self.parse_while_loop(),
 
+            TokenKind::Considering => self.parse_considering_loop(),
+
             _ => {
                 let expr = self.parse_expression()?;
                 self.expect(TokenKind::Semicolon)?;
@@ -222,6 +224,57 @@ impl Parser {
 
         Ok(Stmt::While {
             Condition,
+            then_branch,
+        })
+    }
+
+    fn parse_considering_loop(&mut self) -> Result<Stmt, ParseError> {
+        self.expect(TokenKind::Considering)?;
+        self.expect(TokenKind::LeftParen)?;
+
+        let init = match self.peek().kind {
+            TokenKind::Let => {
+                self.advance();
+                self.parse_variable(false)?
+            }
+            TokenKind::Var => {
+                self.advance();
+                self.parse_variable(true)?
+            }
+            _ => {
+                return Err(self.error("Expected variable declaration in considering loop [E028]"));
+            }
+        };
+
+        let Condition = self.parse_expression()?;
+        if self.peek().kind == TokenKind::Semicolon {
+            self.advance();
+        }
+
+        let step_token = self.advance();
+        let name = match step_token.kind {
+            TokenKind::Identifier(name) => name,
+            _ => {
+                return Err(self.error_at(
+                    step_token.line,
+                    step_token.column,
+                    "Expected assignment in considering step [E029]",
+                ));
+            }
+        };
+        self.expect(TokenKind::Equal)?;
+        let value = self.parse_expression()?;
+        self.expect(TokenKind::Semicolon)?;
+
+        self.expect(TokenKind::RightParen)?;
+        self.expect(TokenKind::LeftBrace)?;
+
+        let then_branch = self.parse_function_body()?;
+
+        Ok(Stmt::Considering {
+            init: Box::new(init),
+            Condition,
+            step: Box::new(Stmt::Assign { name, value }),
             then_branch,
         })
     }

@@ -54,7 +54,39 @@ impl Interpreter {
         self.call_function("main", Vec::new())
     }
 
+    fn execute_block(
+        &mut self,
+        statements: &[Stmt],
+        environment: &mut HashMap<String, Variable>,
+    ) -> Result<Option<Value>, String> {
+        let mut shadowed = Vec::new();
+        let mut result = None;
+
+        for statement in statements {
+            if let Stmt::Let { name, .. } = statement {
+                shadowed.push((name.clone(), environment.get(name).cloned()));
+            }
+            result = self.execute_statement(statement, environment)?;
+            if result.is_some() {
+                break;
+            }
+        }
+
+        for (name, old) in shadowed.into_iter().rev() {
+            match old {
+                Some(variable) => environment.insert(name, variable),
+                None => environment.remove(&name),
+            };
+        }
+
+        Ok(result)
+    }
+
     fn call_function(&mut self, name: &str, args: Vec<Value>) -> Result<Value, String> {
+        if name.starts_with("@") {
+            return self.call_builtins(name, args);
+        }
+
         if name == "print" {
             for (index, value) in args.iter().enumerate() {
                 if index > 0 {
@@ -127,6 +159,56 @@ impl Interpreter {
         Ok(result)
     }
 
+    fn call_builtins(&self, name: &str, args: Vec<Value>) -> Result<Value, String> {
+        if name == "@functions" && args.is_empty() {
+            let mut names: Vec<&str> = self.functions.keys().map(String::as_str).collect();
+            names.sort();
+            return Ok(Value::String(names.join(", ")));
+        }
+        let [value] = args.as_slice() else {
+            return Err(format!("Wrong number of arguments for {name} [E031]"));
+        };
+
+        let kind = match value {
+            Value::Number(n) if n.fract() == 0.0 => "int",
+            Value::Number(_) => "float",
+            Value::String(_) => "string",
+            Value::Boolean(_) => "bool",
+            Value::Void => "void",
+        };
+        let error = || format!("{name} cannot convert '{value}' [E032]");
+
+        match name {
+            "@varType" => Ok(Value::String(kind.to_string())),
+            "@isInt" => Ok(boolean_value(kind == "int")),
+            "@isFloat" => Ok(boolean_value(kind == "float")),
+            "@isBool" => Ok(boolean_value(kind == "bool")),
+            "@isString" => Ok(boolean_value(kind == "string")),
+            "@toString" => Ok(Value::String(value.to_string())),
+            "@toInt" => {
+                let number = match value {
+                    Value::Number(n) => Some(*n),
+                    Value::String(s) => s.trim().parse::<f64>().ok(),
+                    Value::Boolean(BooleanValue::True) => Some(1.0),
+                    Value::Boolean(BooleanValue::False) => Some(0.0),
+                    Value::Void => None,
+                };
+                number
+                    .filter(|n| n.is_finite())
+                    .map(|n| Value::Number(n.trunc()))
+                    .ok_or_else(error)
+            }
+            "@toBool" => match value {
+                Value::Boolean(_) => Ok(value.clone()),
+                Value::Number(n) => Ok(boolean_value(*n != 0.0)),
+                Value::String(s) if s.eq_ignore_ascii_case("true") => Ok(boolean_value(true)),
+                Value::String(s) if s.eq_ignore_ascii_case("false") => Ok(boolean_value(false)),
+                _ => Err(error()),
+            },
+            _ => Err(format!("Undefined function: {name} [E011]")),
+        }
+    }
+
     fn execute_statement(
         &mut self,
         statement: &Stmt,
@@ -192,10 +274,8 @@ impl Interpreter {
 
                     match condition {
                         Value::Boolean(BooleanValue::True) => {
-                            for stmt in then_branch {
-                                if let Some(value) = self.execute_statement(stmt, environment)? {
-                                    return Ok(Some(value));
-                                }
+                            if let Some(value) = self.execute_block(then_branch, environment)? {
+                                return Ok(Some(value));
                             }
                         }
 
@@ -208,6 +288,52 @@ impl Interpreter {
                 }
 
                 Ok(None)
+            }
+
+            Stmt::Considering {
+                init,
+                Condition,
+                step,
+                then_branch,
+            } => {
+                // Remember any outer variable the loop variable shadows
+                let loop_name = match init.as_ref() {
+                    Stmt::Let { name, .. } => Some(name.clone()),
+                    _ => None,
+                };
+                let shadowed = loop_name
+                    .as_ref()
+                    .and_then(|name| environment.get(name).cloned());
+
+                self.execute_statement(init, environment)?;
+
+                let result = 'considering: loop {
+                    match self.evaluate(Condition, environment)? {
+                        Value::Boolean(BooleanValue::True) => {}
+                        Value::Boolean(BooleanValue::False) => break None,
+                        _ => {
+                            return Err(
+                                "Considering condition must be a boolean [E030]".to_string()
+                            );
+                        }
+                    }
+
+                    if let Some(value) = self.execute_block(then_branch, environment)? {
+                        return Ok(Some(value)); // in Considering: break 'considering Some(value);
+                    }
+
+                    self.execute_statement(step, environment)?;
+                };
+
+                // The loop variable only lives inside the loop
+                if let Some(name) = loop_name {
+                    match shadowed {
+                        Some(old) => environment.insert(name, old),
+                        None => environment.remove(&name),
+                    };
+                }
+
+                Ok(result)
             }
 
             Stmt::If {
@@ -225,15 +351,10 @@ impl Interpreter {
                     }
                 };
 
-                if let Some(statements) = branch {
-                    for statement in statements {
-                        if let Some(value) = self.execute_statement(statement, environment)? {
-                            return Ok(Some(value));
-                        }
-                    }
+                match branch {
+                    Some(statements) => self.execute_block(statements, environment),
+                    None => Ok(None),
                 }
-
-                Ok(None)
             }
         }
     }

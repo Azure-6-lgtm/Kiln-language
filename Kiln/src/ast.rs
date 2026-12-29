@@ -45,6 +45,12 @@ pub enum Stmt {
         Condition: Expr,
         then_branch: Vec<Stmt>,
     },
+    Considering {
+        init: Box<Stmt>,
+        Condition: Expr,
+        step: Box<Stmt>,
+        then_branch: Vec<Stmt>,
+    },
 }
 
 #[derive(Debug, Clone)]

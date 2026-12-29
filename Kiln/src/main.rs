@@ -13,7 +13,7 @@
 |_|\_\_|_|_| |_|
    source in, solid out
 
-  Kiln version 0.2.0 alpha pre-release
+  Kiln version 0.2.1 alpha pre-release
 
   maintained with love by Azure-6-lgtm and whoisnomore
 */
@@ -22,6 +22,7 @@ mod ast;
 mod interpreter;
 mod lexer;
 mod parser;
+mod preprocessor;
 mod token;
 
 use interpreter::Interpreter;
@@ -34,8 +35,7 @@ use std::process;
 fn main() {
     let args: Vec<String> = env::args().collect();
 
-    println!("Kiln Programming Language V0.2.0 alpha");
-    println!("Made by Azure-6-lgtm");
+    println!("Kiln Programming Language V0.2.1 alpha");
     println!("-----------------------------");
 
     if args.len() < 2 {
@@ -45,7 +45,7 @@ fn main() {
 
     match args[1].as_str() {
         "--ver" => {
-            println!("Kiln Programming Language V0.2.0 alpha pre-release");
+            println!("Kiln Programming Language V0.2.1 alpha pre-release");
             return;
         }
         _ => {}
@@ -66,7 +66,10 @@ fn main() {
         }
     };
 
-    let mut lexer = Lexer::new(&source);
+    let pretty_source = preprocessor::return_pretty_file(&source);
+    //println!("Pretty source: {pretty_source}");
+
+    let mut lexer = Lexer::new(&pretty_source);
 
     let tokens = match lexer.tokenize() {
         Ok(tokens) => tokens,

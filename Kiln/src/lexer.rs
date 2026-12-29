@@ -281,8 +281,10 @@ impl Lexer {
 
                     TokenKind::Number(number)
                 }
-                c if c.is_ascii_alphabetic() || c == '_' => {
+                c if c.is_ascii_alphabetic() || c == '_' || c == '@' => {
                     let mut word = String::new();
+                    word.push(ch);
+                    self.advance(); // consume the first character, including '@'
 
                     while matches!(
                         self.peek(),
@@ -301,7 +303,6 @@ impl Lexer {
                         "return" => TokenKind::Return,
                         "switch" => TokenKind::Switch,
                         "case" => TokenKind::Case,
-                        "for" => TokenKind::For,
                         "in" => TokenKind::In,
                         "try" => TokenKind::Try,
                         "int" => TokenKind::IntType,
@@ -313,10 +314,11 @@ impl Lexer {
                         "False" => TokenKind::False,
                         "when" => TokenKind::If,
                         "otherwise" => TokenKind::Else,
+                        "while" => TokenKind::While,
                         "and" => TokenKind::And,
                         "or" => TokenKind::Or,
                         "not" => TokenKind::Not,
-                        "while" => TokenKind::While,
+                        "considering" => TokenKind::Considering,
                         _ => TokenKind::Identifier(word),
                     }
                 }
