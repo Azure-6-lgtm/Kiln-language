@@ -6,6 +6,7 @@ pub struct Program {
 #[derive(Debug, Clone)]
 pub enum Item {
     Import(Vec<String>),
+    Global(Stmt),
     Function(Function),
 }
 
@@ -43,6 +44,12 @@ pub enum Stmt {
     },
     While {
         Condition: Expr,
+        then_branch: Vec<Stmt>,
+    },
+    Considering {
+        init: Box<Stmt>,
+        Condition: Expr,
+        step: Box<Stmt>,
         then_branch: Vec<Stmt>,
     },
 }

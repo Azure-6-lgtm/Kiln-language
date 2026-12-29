@@ -10,7 +10,7 @@ pub enum TokenKind {
     Return,
     Switch,
     Case,
-    For,
+    Considering,
     In,
     Try,
     If,
