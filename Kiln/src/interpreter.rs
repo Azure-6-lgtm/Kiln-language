@@ -35,6 +35,8 @@ impl std::fmt::Display for Value {
 
 pub struct Interpreter {
     functions: HashMap<String, Function>,
+    globals: HashMap<String, Variable>,
+    global_statements: Vec<Stmt>,
 }
 
 impl Interpreter {
@@ -47,10 +49,34 @@ impl Interpreter {
             }
         }
 
-        Self { functions }
+        let global_statements = program
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Global(statement) => Some(statement.clone()),
+                _ => None,
+            })
+            .collect();
+
+        Self {
+            functions,
+            globals: HashMap::new(),
+            global_statements,
+        }
     }
 
     pub fn run(&mut self) -> Result<Value, String> {
+        for statement in self.global_statements.clone() {
+            if let Stmt::Let {
+                name,
+                mutable,
+                value,
+            } = statement
+            {
+                let value = self.evaluate(&value, &HashMap::new())?;
+                self.globals.insert(name, Variable { value, mutable });
+            }
+        }
         self.call_function("main", Vec::new())
     }
 
@@ -245,10 +271,13 @@ impl Interpreter {
             Stmt::Assign { name, value } => {
                 let new_value = self.evaluate(value, environment)?;
 
-                let variable = environment
-                    .get_mut(name)
-                    .ok_or_else(|| format!("Undefined variable: {name} [E021]"))?;
-
+                let variable = match environment.get_mut(name) {
+                    Some(variable) => variable,
+                    None => self
+                        .globals
+                        .get_mut(name)
+                        .ok_or_else(|| format!("Undefined variable: {name} [E021]"))?,
+                };
                 if !variable.mutable {
                     return Err(format!(
                         "Cannot assign new value to immutable variable: {name} [E020]"
@@ -377,9 +406,9 @@ impl Interpreter {
 
             Expr::Variable(name) => environment
                 .get(name)
+                .or_else(|| self.globals.get(name))
                 .map(|variable| variable.value.clone())
                 .ok_or_else(|| format!("Undefined variable: {name} [E015]")),
-
             Expr::Boolean(value) => Ok(boolean_value(*value)),
 
             Expr::Unary { op, operand } => {

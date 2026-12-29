@@ -6,6 +6,7 @@ pub struct Program {
 #[derive(Debug, Clone)]
 pub enum Item {
     Import(Vec<String>),
+    Global(Stmt),
     Function(Function),
 }
 

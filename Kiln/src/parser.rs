@@ -144,6 +144,10 @@ impl Parser {
                     items.push(Item::Function(function));
                 }
 
+                TokenKind::Let | TokenKind::Var => {
+                    items.push(Item::Global(self.parse_statement()?));
+                }
+
                 _ => {
                     return Err(self.error("Expected a function at top level [E003]"));
                 }
